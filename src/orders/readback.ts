@@ -1,6 +1,7 @@
 import { absent, allow, owns, type Actor, type Minute } from '../core.js';
 import { getAllocation, getPool } from '../inventory/pools.js';
 import { quoteById, orderById, viewOffer, type Order } from './contracts.js';
+import { currentTotal, currentUsage } from './corrections.js';
 import { summary } from '../metering/usage.js';
 import type { State } from '../store.js';
 
@@ -28,6 +29,11 @@ export function orderView(state: State, id: string, actor: Actor) {
         ...order,
         allocation: getAllocation(state.inventory, order.id),
         metering: meter && summary(meter, order.end),
+        billed: order.invoice ? {
+            usage: currentUsage(state, order),
+            total: currentTotal(state, order),
+            corrections: (order.adjustments ?? []).length,
+        } : null,
         commitment: actor.role !== 'supplier' ? state.ledger.commitments[id] : undefined,
     };
 }
@@ -41,6 +47,13 @@ export function invoiceView(state: State, receipt: string, actor: Actor) {
     access(actor, record.tenant, record.supplier);
     const meter = state.meters[id];
     const pool = getPool(state.inventory, record.poolId);
+    const correctionIds = record.adjustments ?? [];
+    const corrections = correctionIds.map(cid => state.adjustments[cid])
+        .filter(item => item.kind === 'applied')
+        .map(item => ({ id: item.id, receipt: item.settlement!.receipt, at: item.settlement!.at,
+            deltaUsage: item.settlement!.deltaUsage, deltaMoney: item.settlement!.deltaMoney,
+            voucher: item.settlement!.voucher, wallet: item.settlement!.wallet, reason: item.reason }))
+        .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
     return {
         orderId: id,
         tenant: record.tenant,
@@ -53,6 +66,11 @@ export function invoiceView(state: State, receipt: string, actor: Actor) {
         },
         meterReceipts: meter?.readings.map(r => r.receipt) ?? [],
         invoice: record.invoice,
+        corrections,
+        current: {
+            usage: currentUsage(state, record),
+            total: currentTotal(state, record),
+        },
         commitment: actor.role !== 'supplier' ? state.ledger.commitments[id] : undefined,
     };
 }
@@ -73,8 +91,20 @@ export function pending(state: State, now: Minute, supplier?: string) {
     const live = [];
     const needsUse = [];
     const readyForBill = [];
+    const correctionsToBill = [];
     for (const order of Object.values(state.orders).sort((a, b) => a.end - b.end || a.id.localeCompare(b.id))) {
         if (supplier && supplier !== order.supplier) {
+            continue;
+        }
+        if (order.status === 'settled') {
+            const open = Object.values(state.adjustments)
+                .filter(item => item.orderId === order.id && item.kind === 'pending');
+            if (open.length) {
+                correctionsToBill.push({
+                    id: order.id, supplier: order.supplier,
+                    corrections: open.map(item => ({ id: item.id, deltaUsage: item.unitMinutes - item.originalUnitMinutes })),
+                });
+            }
             continue;
         }
         if (order.status === 'reserved') {
@@ -98,5 +128,5 @@ export function pending(state: State, now: Minute, supplier?: string) {
             readyForBill.push({ id: order.id, outcome: order.outcome, supplier: order.supplier });
         }
     }
-    return { unused, live, needsUse, readyForBill };
+    return { unused, live, needsUse, readyForBill, correctionsToBill };
 }

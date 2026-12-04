@@ -38,6 +38,7 @@ export interface Order extends Window {
     outcome?: 'finished' | 'cancelled' | 'no_show' | 'fault';
     incidentId?: string;
     invoice?: Invoice;
+    adjustments?: string[];
 }
 
 export interface Invoice {
@@ -48,6 +49,38 @@ export interface Invoice {
     rate: number;
     metered: number;
     total: number;
+    voucher: number;
+    wallet: number;
+}
+
+export type AdjustmentKind = 'pending' | 'applied' | 'rejected' | 'superseded';
+
+export interface Adjustment extends Window {
+    id: string;
+    orderId: string;
+    receipt: string;
+    supplier: string;
+    originalUnitMinutes: number;
+    unitMinutes: number;
+    remainderUnitMinutes: number;
+    reason: string;
+    acknowledgedAt: Minute;
+    kind: AdjustmentKind;
+    classification?: 'new' | 'subsequent';
+    supersedes?: string;
+    supersededBy?: string;
+    appliedAt?: Minute;
+    rejectedAt?: Minute;
+    rejection?: string;
+    consent?: { amount: number; at: Minute; key: string };
+    settlement?: AdjustmentSettlement;
+}
+
+export interface AdjustmentSettlement {
+    receipt: string;
+    at: Minute;
+    deltaUsage: number;
+    deltaMoney: number;
     voucher: number;
     wallet: number;
 }

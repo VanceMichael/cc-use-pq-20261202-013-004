@@ -9,7 +9,8 @@ import { reconciliation } from '../billing/reports.js';
 import { statement } from '../billing/ledger.js';
 import { alternatives } from '../orders/options.js';
 import { orderEvents } from '../orders/linkage.js';
-import { quoteById } from '../orders/contracts.js';
+import { quoteById, orderById } from '../orders/contracts.js';
+import * as corrections from '../orders/corrections.js';
 import * as readback from '../orders/readback.js';
 import * as input from './input.js';
 
@@ -111,6 +112,14 @@ export const queries: QueryRoute[] = [
     {
         path: /^\/invoices\/([^/]+)$/,
         execute: ({ state, actor, ids }) => readback.invoiceView(state, ids[0], actor),
+    },
+    {
+        path: /^\/orders\/([^/]+)\/corrections$/,
+        execute: ({ state, actor, ids }) => corrections.listFor(state, orderById(state.orders, ids[0]), actor),
+    },
+    {
+        path: /^\/corrections\/([^/]+)$/,
+        execute: ({ state, actor, ids }) => corrections.correctionView(state, ids[0], actor),
     },
     {
         path: /^\/pools\/([^/]+)\/forecast$/,

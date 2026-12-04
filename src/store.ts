@@ -7,7 +7,7 @@ import type { Tariff } from './billing/tariffs.js';
 import type { Ledger } from './billing/ledger.js';
 import type { Incident } from './inventory/incidents.js';
 import type { Meter } from './metering/usage.js';
-import type { Offer, Order } from './orders/contracts.js';
+import type { Offer, Order, Adjustment } from './orders/contracts.js';
 
 export interface State {
     inventory: Inventory;
@@ -17,6 +17,7 @@ export interface State {
     meters: Record<string, Meter>;
     quotes: Record<string, Offer>;
     orders: Record<string, Order>;
+    adjustments: Record<string, Adjustment>;
 }
 
 interface Audit {
@@ -72,6 +73,7 @@ function empty(): Stored {
             meters: {},
             quotes: {},
             orders: {},
+            adjustments: {},
         },
         writes: [],
     };
@@ -93,6 +95,7 @@ function readSnapshot(file: string): Stored {
         || document.writes.some((item, index) => item.revision !== index + 1)) {
         throw new Error('不能读取这个版本的办理快照');
     }
+    document.state.adjustments ??= {};
     return document;
 }
 

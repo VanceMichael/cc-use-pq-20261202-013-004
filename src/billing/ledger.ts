@@ -37,7 +37,7 @@ interface LedgerEntry {
     key: string;
     tenant: string;
     voucher?: string;
-    kind: 'credit' | 'withdraw' | 'hold' | 'charge' | 'release';
+    kind: 'credit' | 'withdraw' | 'hold' | 'charge' | 'release' | 'adjust' | 'refund';
     amount: number;
     timestamp: Minute;
 }
@@ -204,10 +204,12 @@ interface MoneyMovement {
     hold: number;
     charge: number;
     release: number;
+    adjust: number;
+    refund: number;
 }
 
 function rolls(entries: LedgerEntry[]): MoneyMovement {
-    const totals: MoneyMovement = { credit: 0, withdraw: 0, hold: 0, charge: 0, release: 0 };
+    const totals: MoneyMovement = { credit: 0, withdraw: 0, hold: 0, charge: 0, release: 0, adjust: 0, refund: 0 };
     for (const entry of entries) {
         totals[entry.kind] += entry.amount;
     }
@@ -220,18 +222,22 @@ export function statement(ledger: Ledger, tenant: string, now: Minute, after: nu
     const walletEntry = rolls(entries.filter(entry => !entry.voucher));
     const problems: string[] = [];
     if (walletEntry.credit - walletEntry.withdraw !== wallet.credited
-        || walletEntry.charge !== wallet.spent
+        || walletEntry.charge + walletEntry.adjust - walletEntry.refund !== wallet.spent
         || walletEntry.hold - walletEntry.charge - walletEntry.release !== wallet.held) {
         problems.push('wallet_mismatch');
     }
     const vouchers = Object.values(ledger.vouchers).filter(item => item.tenant === tenant).map(item => {
         const summary = rolls(entries.filter(entry => entry.voucher === item.id));
-        if (summary.charge !== item.redeemed || summary.hold - summary.charge - summary.release !== item.reserved) {
+        if (summary.charge + summary.adjust - summary.refund !== item.redeemed
+            || summary.hold - summary.charge - summary.release !== item.reserved) {
             problems.push(item.id + ':voucher_mismatch');
         }
+        const expired = item.revokedAt !== undefined || now >= item.expiresAt;
         return {
             ...item,
-            available: item.revokedAt !== undefined || now >= item.expiresAt ? 0 : item.amount - item.reserved - item.redeemed,
+            // A refund to an expired or revoked voucher is recorded in its history but never
+            // becomes spendable again.
+            available: expired ? 0 : item.amount - item.reserved - item.redeemed,
         };
     });
     const page = entries.slice(after, after + limit);

@@ -123,6 +123,22 @@ export function tariff(data: ObjectInput, poolId: string) {
     };
 }
 
+export function correction(data: ObjectInput) {
+    const body = {
+        id: identifier(data.id, '更正编号'),
+        receipt: identifier(data.receipt, '原计量回执'),
+        ...window(data),
+        unitMinutes: count(data.unitMinutes, '更正后的资源分钟量', 0, 10_000_000),
+        reason: explanation(data.reason, '更正理由'),
+        supersedes: optionalId(data.supersedes, '被取代的更正'),
+    };
+    const remainder = data.remainderUnitMinutes;
+    if (remainder === undefined) {
+        return body;
+    }
+    return { ...body, remainderUnitMinutes: count(remainder, '剩余部分资源分钟量', 0, 10_000_000) };
+}
+
 export function list<T>(value: unknown, label: string, maximum: number, read: (item: ObjectInput) => T): T[] {
     if (!Array.isArray(value) || !value.length || value.length > maximum) {
         invalid('list', `${label}需要 1 至 ${maximum} 项`);

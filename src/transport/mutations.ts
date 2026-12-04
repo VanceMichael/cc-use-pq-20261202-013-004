@@ -6,6 +6,7 @@ import * as pricing from '../billing/tariffs.js';
 import { ingest } from '../metering/deliveries.js';
 import * as usage from '../metering/usage.js';
 import * as contract from '../orders/contracts.js';
+import * as corrections from '../orders/corrections.js';
 import * as workflow from '../orders/workflow.js';
 import * as input from './input.js';
 
@@ -255,6 +256,36 @@ export const mutations: Route[] = [
                 ...input.window(item),
             }));
             return ingest(state, actor.id, entries, now);
+        },
+    },
+    {
+        path: /^\/orders\/([^/]+)\/corrections$/,
+        action: 'submit_correction',
+        execute: ({ state, actor, ids, data, now }) =>
+            corrections.submit(state, actor, { ...input.correction(data), orderId: ids[0] }, now),
+    },
+    {
+        path: /^\/corrections\/([^/]+)\/consent$/,
+        action: 'consent_correction',
+        execute: ({ state, actor, ids, data, now }) => {
+            allow(actor, 'tenant');
+            return corrections.consent(state, actor, ids[0], input.count(data.amount, '同意金额', 1, 1_000_000_000), now);
+        },
+    },
+    {
+        path: /^\/corrections\/([^/]+)\/reject$/,
+        action: 'reject_correction',
+        execute: ({ state, actor, ids, data, now }) => {
+            allow(actor, 'finance');
+            return corrections.reject(state, actor, ids[0], input.explanation(data.reason, '驳回理由'), now);
+        },
+    },
+    {
+        path: /^\/corrections\/([^/]+)\/apply$/,
+        action: 'apply_correction',
+        execute: ({ state, actor, ids, data, now }) => {
+            allow(actor, 'finance');
+            return corrections.apply(state, actor, ids[0], input.identifier(data.receipt, '订正结算凭据'), now);
         },
     },
     {
